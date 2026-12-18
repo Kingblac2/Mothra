@@ -3,9 +3,22 @@ add_library(Mothra-Core STATIC)
 set(SOURCES
     Include/MothraCore.h
     Include/Device.h
+    Include/Instance.h
+    Include/VulkanPhysical.h
+    Include/VulkanSurface.h
+    Include/VulkanContext.h
+    Include/VulkanSwapchain.h
+    Include/VulkanImage.h
 
     Source/MothraCore.cpp
     Source/Device.cpp
+    Source/Instance.cpp
+    Source/VulkanPhysical.cpp
+    Source/VulkanSurface.cpp
+    Source/VulkanContext.cpp
+    Source/VulkanSwapchain.cpp
+    Source/VulkanImage.cpp
+
 )
 
 
@@ -28,7 +41,7 @@ target_include_directories(Mothra-Core
 )
 
 target_precompile_headers(Mothra-Core
-    PRIVATE
+    PUBLIC
         ${CMAKE_CURRENT_SOURCE_DIR}/Include/pch.h
 )
 

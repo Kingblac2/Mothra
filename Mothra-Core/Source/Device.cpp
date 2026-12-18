@@ -1,180 +1,123 @@
 #include "Device.h"
-#include "Core/Application.h"
-std::vector<const char*> Instance::GLFWGetRequiredExtension()
+
+QueueConfig  Helper::findQueueFamilies(const VulkanPhysicalDevice&physicaldevice, vk::SurfaceKHR surface)
 {
-    uint32_t glfwExtensionCount = 0;
-    const char** glfwextensions;
+	QueueConfig  indices;
 
-    glfwextensions = glfwGetRequiredInstanceExtensions(&glfwExtensionCount);
+	vk::PhysicalDevice device = physicaldevice.getPhysicalDevice();
+	std::vector<vk::QueueFamilyProperties> queueFamilies = device.getQueueFamilyProperties();
 
-    std::vector<const char*> extensions(glfwextensions, glfwextensions + glfwExtensionCount);
+	if (enableDebug) {
+		std::cout << "System can support " << queueFamilies.size() << " queue families.\n";
+	}
 
+	int i = 0;
+	for (auto queueFamily : queueFamilies)
+	{
+		if (queueFamily.queueFlags & vk::QueueFlagBits::eGraphics)
+		{
+			indices.graphicsFamily = i;
+			indices.presentFamily = i;
 
-    if (enableDebug)
-    {
-        extensions.push_back(VK_EXT_DEBUG_UTILS_EXTENSION_NAME);
-
-        std::cout << "Extensions to be requested:\n";
-
-        for (const char* extensionName : extensions)
-        {
-            std::cout << "\t\"" << extensionName << "\"\n";
-        }
-    }
-    return extensions;
+			if (enableDebug) {
+				std::cout << "Queue Family " << i << " is suitable for graphics and presenting." << std::endl;
+			}
+		}
+		if (device.getSurfaceSupportKHR(i, surface)) {
+			indices.presentFamily = i;
+			if (enableDebug) {
+				std::cout << "Queue Family " << i << " is suitable for presenting\n";
+			}
+		}
+		if (indices.isComplete())
+		{
+			break;
+		}
+		i++;
+	}
+	return indices;
 }
 
-bool Instance::supported(std::vector<const char*>& extensions, std::vector<const char*>& layers)
-{
-    std::vector<vk::ExtensionProperties> supportedExtensions = vk::enumerateInstanceExtensionProperties();
-
-    if (enableDebug)
-    {
-        std::cout << "Device can support the following extensions:\n";
-        for (vk::ExtensionProperties supportedExtension : supportedExtensions)
-        {
-            std::cout << '\t' << supportedExtension.extensionName << std::endl;
-        }
-    }
-
-    bool found;
-    for (const char* extension : extensions)
-    {
-        found = false;
-        for (vk::ExtensionProperties supportedExtension : supportedExtensions)
-        {
-            if (strcmp(extension, supportedExtension.extensionName) == 0)
-            {
-                found = { true };
-                if (enableDebug)
-                {
-                    std::cout << "Extension \"" << extension << "\"is supported!\n";
-                }
-            }
-        }
-        if (!found)
-        {
-            if (enableDebug)
-            {
-                std::cout << "Extension \"" << extension << "\" is not supported!\n";
-            }
-            return false;
-        }
-    }
-
-    std::vector<vk::LayerProperties> supportedLayers = vk::enumerateInstanceLayerProperties();
-
-    if (enableDebug)
-    {
-        std::cout << "Device can support the following Layers:\n";
-        for (vk::LayerProperties supportedLayer : supportedLayers)
-        {
-            std::cout << '\t' << supportedLayer.layerName << std::endl;
-        }
-    }
-
-    for (const char* layer : layers)
-    {
-        found = false;
-        for (vk::LayerProperties supportedLayer : supportedLayers)
-        {
-            if (strcmp(layer, supportedLayer.layerName) == 0)
-            {
-                found = true;
-                if (enableDebug)
-                {
-                    std::cout << "Layer \"" << layer << "\" is supported!\n";
-                }
-            }
-        }
-        if (!found)
-        {
-            if (!enableDebug)
-            {
-
-                std::cout << "Layer \"" << layer << "\" is no supported!\n";
-            }
-            return false;
-        }
-    }
-    return true;
-}
-
-bool Instance::checkforlayerSupport(std::vector<const char*>& extensions)
-{
-    if (enableDebug) layers.push_back("VK_LAYER_KHRONOS_validation");
-    if (!supported(extensions, layers))
-    {
-        return false;
-    }
-
-    return true;
-}
-vk::Instance Instance::CreateInstance()
+vk::Device Helper::createDevice(const VulkanPhysicalDevice& physicalDevice, const QueueConfig& queueConfig)
 {
 
-    uint32_t version{ 0 };
-    vkEnumerateInstanceVersion(&version);
+	std::vector<uint32_t> uniqueIndices;
+	uniqueIndices.push_back(queueConfig.graphicsFamily.value());
+	if (queueConfig.graphicsFamily.value() != queueConfig.presentFamily.value())
+	{
+		uniqueIndices.push_back(queueConfig.presentFamily.value());
+	}
 
-    /*
-    * We  can then either use this version
-    * (We Should just be sure to set the patch to 0 for best compatibility/stability)
-    */
-    // Removes Lower 12 bytes, Where Patch Number is Stored
-    version &= ~(0xFFU);
+	float queuePriority = 1.0f;
+	std::vector<vk::DeviceQueueCreateInfo> queueCreateInfo;
+	for (uint32_t queueFamilyIndex : uniqueIndices)
+	{
+		queueCreateInfo.push_back(vk::DeviceQueueCreateInfo(
+			vk::DeviceQueueCreateFlags(), queueFamilyIndex,
+			1, &queuePriority
+		));
+	}
 
-    // Requesting The 0.1.0.0 version
-    // Change VK_MAKE_API_VERSION to VK_MAKE_API_VERSION(0,1,0,0) if some problem occurs
-    version = VK_MAKE_API_VERSION(0, 1, 1, 0);
+	std::vector<const char*> device_extension = {
+		VK_KHR_SWAPCHAIN_EXTENSION_NAME
+	};
+	vk::PhysicalDeviceFeatures deviceFeatures = vk::PhysicalDeviceFeatures();
+	std::vector<const char*> enabledLayers;
+	if (enableDebug)
+	{
+		enabledLayers.push_back("VK_LAYER_KHRONOS_validation");
+	}
+	vk::DeviceCreateInfo deviceInfo = vk::DeviceCreateInfo(
+		vk::DeviceCreateFlags(),
+		queueCreateInfo.size(), queueCreateInfo.data(),
+		enabledLayers.size(), enabledLayers.data(),
+		device_extension.size(), device_extension.data(),
+		&deviceFeatures
 
-    vk::ApplicationInfo appInfo = vk::ApplicationInfo(Core::Application().Get().GetSpecification()->Name.c_str(), version, "Mothra", version, version);
+	);
 
-    auto extensions = GLFWGetRequiredExtension();
-
-    checkforlayerSupport(extensions);
-
-    vk::ValidationFeaturesEXT validationFeatures = {};
-    {
-        validationFeatures.sType = vk::StructureType::eValidationFeaturesEXT;
-        validationFeatures.enabledValidationFeatureCount = 3;
-        vk::ValidationFeatureEnableEXT enables[] = {
-            vk::ValidationFeatureEnableEXT::eGpuAssisted,
-            vk::ValidationFeatureEnableEXT::eGpuAssistedReserveBindingSlot,
-            vk::ValidationFeatureEnableEXT::eSynchronizationValidation
-        };
-        validationFeatures.pEnabledValidationFeatures = enables;
-    }
-
-    vk::InstanceCreateInfo createInfo{};
-
-    createInfo.flags = vk::InstanceCreateFlags{};
-    createInfo.pApplicationInfo = &appInfo;
-
-    createInfo.enabledLayerCount =
-        static_cast<uint32_t>(layers.size());
-    createInfo.ppEnabledLayerNames = layers.data();
-
-    createInfo.enabledExtensionCount =
-        static_cast<uint32_t>(extensions.size());
-    createInfo.ppEnabledExtensionNames = extensions.data();
-
-    createInfo.pNext = &validationFeatures;
-
-    try {
-        return vk::createInstance(createInfo);
-    }
-    catch (vk::SystemError err)
-    {
-
-        std::cout << "Failed to create instance\n";
-
-    }
-    return nullptr;
-
-
+	auto device = physicalDevice.getPhysicalDevice();
+	return device.createDevice(deviceInfo);
 }
 
-void Instance::SetLayers(const char* layer)
+
+
+
+struct VulkanDevice::Internal
 {
-    layers.push_back(layer);
+	const QueueConfig  queueConfig;
+	const vk::UniqueDevice   device;
+
+
+	Internal(const VulkanPhysicalDevice& physicalDevice, const VkSurfaceKHR& surface)
+		: queueConfig(Helper::findQueueFamilies(physicalDevice, surface)),
+		device(Helper::createDevice(physicalDevice, queueConfig)) {
+	}
+
+	~Internal()
+	{
+		device->waitIdle();
+	}
+};
+
+VulkanDevice::VulkanDevice(const VulkanPhysicalDevice& physicalDevice, const VkSurfaceKHR& surface) :
+	internal(mth::make_internal_ptr<Internal>(physicalDevice,surface))
+{
 }
+const vk::Device& VulkanDevice::getDevice() const
+{
+	return *internal->device;
+}
+
+uint32_t VulkanDevice::getGraphicsQueueIndex() const
+{
+	return *internal->queueConfig.graphicsFamily;
+}
+
+uint32_t VulkanDevice::getPresentationQueueIndex() const
+{
+	return *internal->queueConfig.presentFamily;
+}
+
+
+

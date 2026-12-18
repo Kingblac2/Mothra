@@ -3,8 +3,11 @@
 #include <Core/Layer.h>
 #include <Core/InputEvents.h>
 #include <Core/WindowEvents.h>
+#include <Core/internal-ptr.h>
 
-
+#include "Instance.h"
+#include "Device.h"
+#include "VulkanContext.h"
 class MothraLayer : public Core::Layer
 {
 public:
@@ -20,4 +23,15 @@ private:
 	bool OnMouseMoved(Core::MouseMovedEvent& event);
 	bool OnWindowClosed(Core::WindowClosedEvent& event);
 
+private:
+	Instance m_Instance;
+	vk::Instance m_VulkanInstance;
+	vk::DispatchLoaderDynamic m_DynamicLoader;
+	VkSurfaceKHR  c_style_surface;	
+	vk::DebugUtilsMessengerEXT debugMessenger;
+
+private:
+	VulkanContext ctx;
+
+	
 };
